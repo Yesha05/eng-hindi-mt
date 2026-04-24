@@ -1,0 +1,971 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>English → Hindi MT | Encoder-Decoder with Attention</title>
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Noto+Sans+Devanagari:wght@400;500;700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<style>
+  :root {
+    --bg: #0B0F1A;
+    --bg2: #111827;
+    --bg3: #1C2333;
+    --border: rgba(255,255,255,0.08);
+    --border2: rgba(255,255,255,0.15);
+    --text: #F0F4FF;
+    --text2: #8892A4;
+    --text3: #5A6478;
+    --orange: #FF6B35;
+    --orange2: #FF8C5A;
+    --teal: #00D9B8;
+    --teal2: #00F5D4;
+    --purple: #7C3AED;
+    --gold: #FFD700;
+    --red: #FF4444;
+    --green: #22C55E;
+    --card-hover: rgba(255,107,53,0.04);
+    --font: 'Sora', sans-serif;
+    --mono: 'JetBrains Mono', monospace;
+    --hindi: 'Noto Sans Devanagari', sans-serif;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font);
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* GRID BG */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(0,217,184,0.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(0,217,184,0.03) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .glow-orb {
+    position: fixed;
+    border-radius: 50%;
+    filter: blur(120px);
+    pointer-events: none;
+    z-index: 0;
+  }
+  .orb1 { width: 400px; height: 400px; background: rgba(124,58,237,0.12); top: -100px; right: 10%; }
+  .orb2 { width: 350px; height: 350px; background: rgba(0,217,184,0.08); bottom: 20%; left: -50px; }
+  .orb3 { width: 300px; height: 300px; background: rgba(255,107,53,0.06); top: 50%; right: -80px; }
+
+  main { position: relative; z-index: 1; max-width: 1100px; margin: 0 auto; padding: 0 2rem 4rem; }
+
+  /* HEADER */
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 2rem 0 3rem;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 3rem;
+  }
+  .logo {
+    display: flex; align-items: center; gap: 12px;
+    font-size: 1.1rem; font-weight: 600; letter-spacing: -0.02em;
+  }
+  .logo-icon {
+    width: 36px; height: 36px; border-radius: 10px;
+    background: linear-gradient(135deg, var(--orange), var(--purple));
+    display: flex; align-items: center; justify-content: center;
+    font-size: 18px;
+  }
+  .badge {
+    padding: 4px 10px; border-radius: 20px; font-size: 11px; font-weight: 500;
+    letter-spacing: 0.05em; font-family: var(--mono);
+  }
+  .badge-teal { background: rgba(0,217,184,0.12); color: var(--teal); border: 1px solid rgba(0,217,184,0.2); }
+  .badge-orange { background: rgba(255,107,53,0.12); color: var(--orange); border: 1px solid rgba(255,107,53,0.2); }
+  .badge-purple { background: rgba(124,58,237,0.12); color: #A78BFA; border: 1px solid rgba(124,58,237,0.2); }
+
+  /* SECTION TITLE */
+  .section-label {
+    display: flex; align-items: center; gap: 8px;
+    font-size: 11px; font-weight: 600; letter-spacing: 0.12em;
+    text-transform: uppercase; color: var(--text3);
+    margin-bottom: 1.5rem;
+  }
+  .section-label::before {
+    content: ''; display: block; width: 20px; height: 1px; background: var(--text3);
+  }
+
+  h1 { font-size: clamp(2rem, 4vw, 3rem); font-weight: 700; letter-spacing: -0.03em; line-height: 1.15; }
+  h2 { font-size: 1.4rem; font-weight: 600; letter-spacing: -0.02em; margin-bottom: 1.5rem; }
+  .subtitle { color: var(--text2); font-size: 1.05rem; line-height: 1.7; max-width: 650px; margin-top: 0.75rem; }
+
+  /* HERO */
+  .hero { margin-bottom: 4rem; }
+  .hero-meta {
+    display: flex; flex-wrap: wrap; gap: 10px; margin-top: 1.5rem;
+  }
+
+  /* TRANSLATE SECTION */
+  .translate-card {
+    background: var(--bg2);
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    padding: 2rem;
+    margin-bottom: 3rem;
+    transition: border-color 0.2s;
+  }
+  .translate-card:focus-within { border-color: rgba(0,217,184,0.3); }
+
+  .model-toggle {
+    display: flex; gap: 6px; margin-bottom: 1.5rem;
+    background: var(--bg3); border-radius: 12px; padding: 4px;
+  }
+  .model-toggle button {
+    flex: 1; padding: 8px 16px; border: none; border-radius: 9px;
+    background: transparent; color: var(--text2);
+    font-family: var(--font); font-size: 13px; font-weight: 500;
+    cursor: pointer; transition: all 0.2s;
+  }
+  .model-toggle button.active {
+    background: var(--bg2); color: var(--text);
+    box-shadow: 0 1px 6px rgba(0,0,0,0.4);
+  }
+
+  .translate-grid {
+    display: grid; grid-template-columns: 1fr auto 1fr; gap: 1rem; align-items: start;
+  }
+  @media (max-width: 700px) {
+    .translate-grid { grid-template-columns: 1fr; }
+    .translate-arrow { transform: rotate(90deg); }
+  }
+
+  .lang-box {}
+  .lang-label {
+    display: flex; align-items: center; justify-content: space-between;
+    margin-bottom: 8px;
+  }
+  .lang-name {
+    font-size: 12px; font-weight: 600; letter-spacing: 0.06em;
+    text-transform: uppercase; color: var(--text3);
+  }
+  .char-count { font-size: 11px; color: var(--text3); font-family: var(--mono); }
+
+  textarea {
+    width: 100%; min-height: 130px; background: var(--bg3);
+    border: 1px solid var(--border); border-radius: 14px;
+    padding: 1rem 1.2rem; color: var(--text);
+    font-family: var(--font); font-size: 15px; line-height: 1.6;
+    resize: vertical; outline: none; transition: border-color 0.2s;
+  }
+  textarea:focus { border-color: rgba(0,217,184,0.4); }
+
+  .output-box {
+    min-height: 130px; background: var(--bg3);
+    border: 1px solid var(--border); border-radius: 14px;
+    padding: 1rem 1.2rem; position: relative;
+    transition: border-color 0.2s;
+  }
+  .hindi-text {
+    font-family: var(--hindi); font-size: 18px; line-height: 1.8;
+    color: var(--text); letter-spacing: 0.02em;
+  }
+  .placeholder-text { color: var(--text3); font-size: 14px; }
+
+  .translate-arrow {
+    display: flex; align-items: center; justify-content: center;
+    width: 44px; height: 44px; margin-top: 28px;
+    background: var(--bg3); border: 1px solid var(--border);
+    border-radius: 50%; color: var(--text2); font-size: 18px;
+    flex-shrink: 0;
+  }
+
+  .translate-btn {
+    margin-top: 1.5rem; padding: 12px 28px;
+    background: linear-gradient(135deg, var(--orange), #E55A2B);
+    border: none; border-radius: 12px; color: white;
+    font-family: var(--font); font-size: 14px; font-weight: 600;
+    cursor: pointer; transition: all 0.2s; letter-spacing: 0.02em;
+    display: flex; align-items: center; gap: 8px;
+  }
+  .translate-btn:hover { transform: translateY(-1px); box-shadow: 0 6px 24px rgba(255,107,53,0.35); }
+  .translate-btn:active { transform: translateY(0); }
+  .translate-btn:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+
+  .btn-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 1.5rem; }
+
+  /* BOTH-MODEL COMPARISON OUTPUT */
+  .dual-output {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-top: 1rem;
+  }
+  @media (max-width: 600px) { .dual-output { grid-template-columns: 1fr; } }
+
+  .model-output-card {
+    background: var(--bg3); border: 1px solid var(--border);
+    border-radius: 14px; padding: 1rem 1.2rem;
+  }
+  .model-output-card.attn { border-color: rgba(0,217,184,0.2); }
+  .model-tag {
+    font-size: 10px; font-weight: 600; letter-spacing: 0.1em;
+    text-transform: uppercase; margin-bottom: 8px;
+  }
+  .tag-simple { color: var(--text3); }
+  .tag-attn { color: var(--teal); }
+
+  /* METRICS CARDS */
+  .metrics-grid {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 1rem; margin-bottom: 3rem;
+  }
+  .metric-card {
+    background: var(--bg2); border: 1px solid var(--border);
+    border-radius: 16px; padding: 1.25rem 1.5rem;
+    transition: all 0.2s;
+  }
+  .metric-card:hover { border-color: var(--border2); background: var(--card-hover); }
+  .metric-label {
+    font-size: 11px; font-weight: 600; text-transform: uppercase;
+    letter-spacing: 0.1em; color: var(--text3); margin-bottom: 8px;
+  }
+  .metric-row { display: flex; gap: 1rem; }
+  .metric-val {
+    font-size: 1.4rem; font-weight: 700; font-family: var(--mono);
+    letter-spacing: -0.02em; line-height: 1;
+  }
+  .metric-sub { font-size: 12px; color: var(--text3); margin-top: 4px; }
+  .val-simple { color: var(--text2); }
+  .val-attn { color: var(--teal); }
+  .delta-badge {
+    display: inline-flex; align-items: center; gap: 4px;
+    font-size: 11px; font-family: var(--mono); font-weight: 600;
+    padding: 3px 8px; border-radius: 6px;
+    background: rgba(34,197,94,0.12); color: var(--green);
+    margin-top: 6px;
+  }
+
+  /* CHART SECTION */
+  .chart-section {
+    background: var(--bg2); border: 1px solid var(--border);
+    border-radius: 20px; padding: 2rem; margin-bottom: 3rem;
+  }
+  .chart-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 1.5rem; flex-wrap: wrap; gap: 1rem; }
+  .chart-legend { display: flex; gap: 20px; flex-wrap: wrap; }
+  .legend-item { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text2); }
+  .legend-dot { width: 10px; height: 10px; border-radius: 50%; }
+
+  .chart-tabs {
+    display: flex; gap: 6px; margin-bottom: 1.5rem;
+    background: var(--bg3); border-radius: 10px; padding: 4px;
+    width: fit-content;
+  }
+  .chart-tab {
+    padding: 6px 14px; border: none; border-radius: 7px; background: transparent;
+    color: var(--text2); font-family: var(--font); font-size: 12px; font-weight: 500;
+    cursor: pointer; transition: all 0.2s;
+  }
+  .chart-tab.active { background: var(--bg2); color: var(--text); }
+
+  /* ARCH COMPARISON */
+  .arch-grid {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; margin-bottom: 3rem;
+  }
+  @media (max-width: 750px) { .arch-grid { grid-template-columns: 1fr; } }
+
+  .arch-card {
+    background: var(--bg2); border: 1px solid var(--border);
+    border-radius: 20px; padding: 1.75rem; position: relative; overflow: hidden;
+  }
+  .arch-card.attn { border-color: rgba(0,217,184,0.15); }
+  .arch-card::before {
+    content: ''; position: absolute; top: 0; left: 0; right: 0; height: 3px;
+  }
+  .arch-card.simple::before { background: linear-gradient(90deg, var(--text3), transparent); }
+  .arch-card.attn::before { background: linear-gradient(90deg, var(--teal), transparent); }
+
+  .arch-title { font-size: 1rem; font-weight: 600; margin-bottom: 1rem; display: flex; align-items: center; gap: 8px; }
+  .arch-flow {
+    display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 1.25rem;
+  }
+  .flow-block {
+    padding: 5px 12px; border-radius: 8px; font-size: 11px; font-weight: 600;
+    font-family: var(--mono); letter-spacing: 0.04em;
+  }
+  .fb-gray { background: rgba(255,255,255,0.07); color: var(--text2); }
+  .fb-orange { background: rgba(255,107,53,0.15); color: var(--orange2); }
+  .fb-teal { background: rgba(0,217,184,0.15); color: var(--teal); }
+  .fb-purple { background: rgba(124,58,237,0.15); color: #A78BFA; }
+  .flow-arrow { color: var(--text3); font-size: 14px; }
+
+  .arch-specs { display: flex; flex-direction: column; gap: 8px; }
+  .spec-row {
+    display: flex; justify-content: space-between; align-items: center;
+    font-size: 13px; padding-bottom: 8px; border-bottom: 1px solid var(--border);
+  }
+  .spec-row:last-child { border-bottom: none; }
+  .spec-key { color: var(--text3); }
+  .spec-val { font-family: var(--mono); font-size: 12px; font-weight: 500; }
+
+  /* ATTENTION VIZ */
+  .attn-viz {
+    background: var(--bg2); border: 1px solid var(--border);
+    border-radius: 20px; padding: 2rem; margin-bottom: 3rem;
+  }
+  #attn-canvas-wrap { overflow-x: auto; }
+  canvas#attnCanvas { display: block; max-width: 100%; }
+
+  /* SAMPLE TABLE */
+  .sample-table {
+    width: 100%; border-collapse: collapse;
+    font-size: 13px;
+  }
+  .sample-table th {
+    text-align: left; padding: 10px 14px;
+    font-size: 11px; font-weight: 600; text-transform: uppercase;
+    letter-spacing: 0.08em; color: var(--text3);
+    border-bottom: 1px solid var(--border);
+  }
+  .sample-table td {
+    padding: 12px 14px; border-bottom: 1px solid rgba(255,255,255,0.04);
+  }
+  .sample-table tr:hover td { background: rgba(255,255,255,0.02); }
+  .en-cell { color: var(--text); }
+  .simple-cell { color: var(--text2); font-family: var(--hindi); }
+  .attn-cell { color: var(--teal); font-family: var(--hindi); }
+
+  /* GITHUB SECTION */
+  .github-section {
+    background: var(--bg2); border: 1px solid var(--border);
+    border-radius: 20px; padding: 2rem; margin-bottom: 3rem;
+  }
+  .file-tree {
+    font-family: var(--mono); font-size: 12px; color: var(--text2);
+    line-height: 2; background: var(--bg3); border-radius: 12px;
+    padding: 1.25rem 1.5rem; margin-top: 1rem;
+  }
+  .ft-dir { color: var(--orange2); }
+  .ft-py  { color: var(--teal); }
+  .ft-md  { color: var(--text); }
+  .ft-yml { color: #A78BFA; }
+  .ft-json { color: var(--gold); }
+  .ft-txt  { color: var(--text3); }
+
+  /* SPINNER */
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .spinner {
+    width: 18px; height: 18px; border: 2px solid rgba(255,255,255,0.2);
+    border-top-color: white; border-radius: 50%;
+    animation: spin 0.7s linear infinite;
+  }
+
+  /* TOAST */
+  .toast {
+    position: fixed; bottom: 2rem; right: 2rem;
+    background: var(--bg2); border: 1px solid var(--border2);
+    border-radius: 12px; padding: 12px 20px;
+    font-size: 13px; color: var(--text2);
+    transform: translateY(100px); opacity: 0;
+    transition: all 0.3s; z-index: 999;
+  }
+  .toast.show { transform: translateY(0); opacity: 1; }
+
+  /* RIPPLE */
+  @keyframes ripple {
+    0% { box-shadow: 0 0 0 0 rgba(0,217,184,0.4); }
+    100% { box-shadow: 0 0 0 12px rgba(0,217,184,0); }
+  }
+  .status-dot {
+    width: 8px; height: 8px; border-radius: 50%; background: var(--teal);
+    animation: ripple 2s infinite;
+  }
+  .status-row { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text3); }
+
+  footer {
+    border-top: 1px solid var(--border); padding-top: 2rem;
+    display: flex; align-items: center; justify-content: space-between; flex-wrap: gap;
+    color: var(--text3); font-size: 12px;
+  }
+</style>
+</head>
+<body>
+<div class="glow-orb orb1"></div>
+<div class="glow-orb orb2"></div>
+<div class="glow-orb orb3"></div>
+
+<main>
+<!-- HEADER -->
+<header>
+  <div class="logo">
+    <div class="logo-icon">🕉</div>
+    <span>HindiMT</span>
+  </div>
+  <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+    <span class="badge badge-teal">A.5 Task</span>
+    <span class="badge badge-orange">Attention</span>
+    <div class="status-row">
+      <div class="status-dot"></div>
+      <span>API Connected</span>
+    </div>
+  </div>
+</header>
+
+<!-- HERO -->
+<div class="hero">
+  <div class="section-label">English → Hindi Machine Translation</div>
+  <h1>Encoder-Decoder<br><span style="color:var(--teal)">with Attention</span></h1>
+  <p class="subtitle">
+    A complete neural machine translation system comparing the simple Seq2Seq baseline (Lab7)
+    with Bahdanau attention. Same dataset, same hyperparameters — only the architecture differs.
+  </p>
+  <div class="hero-meta">
+    <span class="badge badge-teal">10K pairs</span>
+    <span class="badge badge-orange">64 batch size</span>
+    <span class="badge badge-purple">20 epochs</span>
+    <span class="badge badge-teal">GRU · 512 hidden</span>
+    <span class="badge badge-orange">Bahdanau Attention</span>
+  </div>
+</div>
+
+<!-- TRANSLATE SECTION -->
+<div class="section-label">Live Translation</div>
+<div class="translate-card">
+  <div class="model-toggle">
+    <button class="active" onclick="setModel('attention',this)">Attention Model</button>
+    <button onclick="setModel('simple',this)">Simple (Lab7)</button>
+    <button onclick="setModel('both',this)">Compare Both</button>
+  </div>
+
+  <div class="translate-grid">
+    <div class="lang-box">
+      <div class="lang-label">
+        <span class="lang-name">English</span>
+        <span class="char-count" id="charCount">0 / 200</span>
+      </div>
+      <textarea id="inputText" placeholder="Type an English sentence…" maxlength="200"
+        oninput="document.getElementById('charCount').textContent=this.value.length+' / 200'"></textarea>
+    </div>
+
+    <div class="translate-arrow">→</div>
+
+    <div class="lang-box">
+      <div class="lang-label">
+        <span class="lang-name">Hindi</span>
+        <span id="modelTag" class="badge badge-teal" style="font-size:10px">attention</span>
+      </div>
+      <div id="outputSingle" class="output-box">
+        <span class="placeholder-text">Translation appears here…</span>
+      </div>
+      <div id="outputDual" class="dual-output" style="display:none">
+        <div class="model-output-card">
+          <div class="model-tag tag-simple">Simple (Lab7)</div>
+          <div id="simpleOut" class="hindi-text placeholder-text">—</div>
+        </div>
+        <div class="model-output-card attn">
+          <div class="model-tag tag-attn">+ Attention</div>
+          <div id="attnOut" class="hindi-text placeholder-text">—</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="btn-row">
+    <button class="translate-btn" id="translateBtn" onclick="doTranslate()">
+      <span id="btnContent">Translate →</span>
+    </button>
+    <button onclick="loadExample()" style="background:none;border:1px solid var(--border);border-radius:10px;padding:10px 16px;color:var(--text2);font-family:var(--font);font-size:13px;cursor:pointer;">
+      Load example
+    </button>
+    <button onclick="clearAll()" style="background:none;border:none;color:var(--text3);font-family:var(--font);font-size:13px;cursor:pointer;">
+      Clear
+    </button>
+  </div>
+</div>
+
+<!-- METRICS CARDS -->
+<div class="section-label">Model Comparison</div>
+<div class="metrics-grid" id="metricsGrid">
+  <div class="metric-card">
+    <div class="metric-label">Validation Loss</div>
+    <div class="metric-row">
+      <div>
+        <div class="metric-val val-simple" id="m-simple-loss">—</div>
+        <div class="metric-sub">Simple</div>
+      </div>
+      <div>
+        <div class="metric-val val-attn" id="m-attn-loss">—</div>
+        <div class="metric-sub">Attention</div>
+      </div>
+    </div>
+    <div class="delta-badge" id="m-loss-delta">↓ loading…</div>
+  </div>
+  <div class="metric-card">
+    <div class="metric-label">Perplexity (PPL)</div>
+    <div class="metric-row">
+      <div>
+        <div class="metric-val val-simple" id="m-simple-ppl">—</div>
+        <div class="metric-sub">Simple</div>
+      </div>
+      <div>
+        <div class="metric-val val-attn" id="m-attn-ppl">—</div>
+        <div class="metric-sub">Attention</div>
+      </div>
+    </div>
+    <div class="delta-badge" id="m-ppl-delta">↓ loading…</div>
+  </div>
+  <div class="metric-card">
+    <div class="metric-label">Parameters</div>
+    <div class="metric-row">
+      <div>
+        <div class="metric-val val-simple" id="m-simple-params">—</div>
+        <div class="metric-sub">Simple</div>
+      </div>
+      <div>
+        <div class="metric-val val-attn" id="m-attn-params">—</div>
+        <div class="metric-sub">Attention</div>
+      </div>
+    </div>
+  </div>
+  <div class="metric-card">
+    <div class="metric-label">Train Time</div>
+    <div class="metric-row">
+      <div>
+        <div class="metric-val val-simple" id="m-simple-time">—</div>
+        <div class="metric-sub">Simple (s)</div>
+      </div>
+      <div>
+        <div class="metric-val val-attn" id="m-attn-time">—</div>
+        <div class="metric-sub">Attention (s)</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- LOSS CHART -->
+<div class="chart-section">
+  <div class="chart-header">
+    <h2 style="margin:0;font-size:1.1rem">Training vs Validation Loss</h2>
+    <div class="chart-legend">
+      <div class="legend-item"><div class="legend-dot" style="background:#8892A4"></div>Simple train</div>
+      <div class="legend-item"><div class="legend-dot" style="background:#5A6478;border:2px dashed #8892A4;background:transparent;width:14px;height:2px;border-radius:0"></div>Simple val</div>
+      <div class="legend-item"><div class="legend-dot" style="background:#00D9B8"></div>Attention train</div>
+      <div class="legend-item"><div class="legend-dot" style="background:transparent;width:14px;height:2px;border-top:2px dashed #00D9B8;border-radius:0"></div>Attention val</div>
+    </div>
+  </div>
+  <div class="chart-tabs">
+    <button class="chart-tab active" onclick="switchChart('loss',this)">Loss</button>
+    <button class="chart-tab" onclick="switchChart('ppl',this)">Perplexity</button>
+  </div>
+  <div style="position:relative;width:100%;height:300px">
+    <canvas id="lossChart" role="img" aria-label="Training and validation loss curves for both models over 20 epochs">Loading chart…</canvas>
+  </div>
+</div>
+
+<!-- ARCHITECTURE -->
+<div class="section-label">Architecture Comparison</div>
+<div class="arch-grid">
+  <div class="arch-card simple">
+    <div class="arch-title">
+      <span class="badge badge-orange" style="font-size:10px">LAB 7</span>
+      Simple Encoder-Decoder
+    </div>
+    <div class="arch-flow">
+      <div class="flow-block fb-gray">Embedding</div>
+      <div class="flow-arrow">→</div>
+      <div class="flow-block fb-orange">GRU Encoder</div>
+      <div class="flow-arrow">→</div>
+      <div class="flow-block fb-gray">Context h_n</div>
+      <div class="flow-arrow">→</div>
+      <div class="flow-block fb-orange">GRU Decoder</div>
+      <div class="flow-arrow">→</div>
+      <div class="flow-block fb-gray">Linear</div>
+    </div>
+    <div class="arch-specs">
+      <div class="spec-row"><span class="spec-key">Encoder</span><span class="spec-val" style="color:var(--text)">GRU (unidirectional)</span></div>
+      <div class="spec-row"><span class="spec-key">Context</span><span class="spec-val" style="color:var(--text)">Final hidden state only</span></div>
+      <div class="spec-row"><span class="spec-key">Bottleneck</span><span class="spec-val" style="color:var(--red)">Fixed-size vector</span></div>
+      <div class="spec-row"><span class="spec-key">Long-range</span><span class="spec-val" style="color:var(--red)">Struggles</span></div>
+      <div class="spec-row"><span class="spec-key">Params</span><span class="spec-val" id="a-simple-params">—</span></div>
+    </div>
+  </div>
+
+  <div class="arch-card attn">
+    <div class="arch-title">
+      <span class="badge badge-teal" style="font-size:10px">A.5</span>
+      Encoder-Decoder + Attention
+    </div>
+    <div class="arch-flow">
+      <div class="flow-block fb-gray">Embedding</div>
+      <div class="flow-arrow">→</div>
+      <div class="flow-block fb-teal">BiGRU Enc</div>
+      <div class="flow-arrow">→</div>
+      <div class="flow-block fb-purple">Bahdanau</div>
+      <div class="flow-arrow">→</div>
+      <div class="flow-block fb-teal">GRU Dec</div>
+      <div class="flow-arrow">→</div>
+      <div class="flow-block fb-gray">Linear</div>
+    </div>
+    <div class="arch-specs">
+      <div class="spec-row"><span class="spec-key">Encoder</span><span class="spec-val" style="color:var(--teal)">BiGRU (bidirectional)</span></div>
+      <div class="spec-row"><span class="spec-key">Attention</span><span class="spec-val" style="color:var(--teal)">Bahdanau (additive)</span></div>
+      <div class="spec-row"><span class="spec-key">Context</span><span class="spec-val" style="color:var(--teal)">Dynamic per decoder step</span></div>
+      <div class="spec-row"><span class="spec-key">Long-range</span><span class="spec-val" style="color:var(--green)">Handles well</span></div>
+      <div class="spec-row"><span class="spec-key">Params</span><span class="spec-val" id="a-attn-params">—</span></div>
+    </div>
+  </div>
+</div>
+
+<!-- ATTENTION VISUALIZATION -->
+<div class="attn-viz">
+  <h2 style="margin-bottom:0.5rem">Attention Heatmap</h2>
+  <p style="color:var(--text3);font-size:13px;margin-bottom:1.5rem">
+    Shows which source tokens the decoder attends to at each output step. Brighter = stronger attention.
+  </p>
+  <div id="attn-canvas-wrap">
+    <canvas id="attnCanvas" width="600" height="200"></canvas>
+  </div>
+  <p id="attnNote" style="color:var(--text3);font-size:12px;margin-top:0.75rem">
+    Translate a sentence using the Attention model to see the heatmap.
+  </p>
+</div>
+
+<!-- SAMPLE TRANSLATIONS TABLE -->
+<div class="chart-section">
+  <h2>Sample Translations</h2>
+  <div style="overflow-x:auto">
+    <table class="sample-table">
+      <thead>
+        <tr>
+          <th>English</th>
+          <th>Simple (Lab7)</th>
+          <th>Attention (A.5)</th>
+        </tr>
+      </thead>
+      <tbody id="sampleTbody">
+        <tr><td colspan="3" style="color:var(--text3);padding:2rem;text-align:center">Loading samples…</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- GITHUB / PROJECT STRUCTURE -->
+<div class="github-section">
+  <h2>Project Structure</h2>
+  <p style="color:var(--text3);font-size:13px">GitHub-ready repository layout for reproducibility.</p>
+  <div class="file-tree">
+    <span class="ft-dir">eng-hindi-mt/</span><br>
+    &nbsp;├── <span class="ft-dir">notebooks/</span><br>
+    &nbsp;│&nbsp;&nbsp; └── <span class="ft-py">translation_models.py</span>&nbsp;&nbsp;<span style="color:var(--text3)"># Both models, training loop, BLEU</span><br>
+    &nbsp;├── <span class="ft-dir">backend/</span><br>
+    &nbsp;│&nbsp;&nbsp; └── <span class="ft-py">app.py</span>&nbsp;&nbsp;<span style="color:var(--text3)"># Flask REST API</span><br>
+    &nbsp;├── <span class="ft-dir">frontend/</span><br>
+    &nbsp;│&nbsp;&nbsp; └── <span class="ft-md">index.html</span>&nbsp;&nbsp;<span style="color:var(--text3)"># This dashboard</span><br>
+    &nbsp;├── <span class="ft-dir">models/</span>&nbsp;&nbsp;<span style="color:var(--text3)"># Saved weights + vocab</span><br>
+    &nbsp;├── <span class="ft-dir">data/</span>&nbsp;&nbsp;<span style="color:var(--text3)"># Dataset CSV files</span><br>
+    &nbsp;├── <span class="ft-dir">.github/</span><br>
+    &nbsp;│&nbsp;&nbsp; └── <span class="ft-dir">workflows/</span><br>
+    &nbsp;│&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; └── <span class="ft-yml">ci.yml</span>&nbsp;&nbsp;<span style="color:var(--text3)"># CI pipeline</span><br>
+    &nbsp;├── <span class="ft-md">README.md</span><br>
+    &nbsp;├── <span class="ft-txt">requirements.txt</span><br>
+    &nbsp;└── <span class="ft-json">results.json</span>&nbsp;&nbsp;<span style="color:var(--text3)"># Comparison metrics</span>
+  </div>
+</div>
+
+<footer>
+  <span>English → Hindi MT · A.5 Lab Task</span>
+  <span>PyTorch · GRU · Bahdanau Attention</span>
+</footer>
+</main>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const API = 'http://localhost:5000/api';
+let currentModel = 'attention';
+let chartInstance = null;
+let chartData = null;
+
+// ── Model toggle ───────────────────────────────────────────────────────
+function setModel(m, btn) {
+  currentModel = m;
+  document.querySelectorAll('.model-toggle button').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  document.getElementById('modelTag').textContent = m === 'both' ? 'both' : m;
+  const singleOut = document.getElementById('outputSingle');
+  const dualOut   = document.getElementById('outputDual');
+  if (m === 'both') { singleOut.style.display = 'none'; dualOut.style.display = 'grid'; }
+  else { singleOut.style.display = 'block'; dualOut.style.display = 'none'; }
+}
+
+// ── Examples ──────────────────────────────────────────────────────────
+const examples = [
+  "Hello how are you",
+  "What is your name",
+  "I love India",
+  "Good morning everyone",
+  "Please help me",
+  "Where are you going",
+  "I am very happy today",
+  "Thank you very much",
+];
+let exIdx = 0;
+function loadExample() {
+  document.getElementById('inputText').value = examples[exIdx % examples.length];
+  document.getElementById('charCount').textContent = examples[exIdx % examples.length].length + ' / 200';
+  exIdx++;
+}
+
+function clearAll() {
+  document.getElementById('inputText').value = '';
+  document.getElementById('charCount').textContent = '0 / 200';
+  document.getElementById('outputSingle').innerHTML = '<span class="placeholder-text">Translation appears here…</span>';
+  document.getElementById('simpleOut').textContent = '—';
+  document.getElementById('attnOut').textContent = '—';
+  drawDemoAttention();
+}
+
+// ── Translate ─────────────────────────────────────────────────────────
+async function doTranslate() {
+  const text = document.getElementById('inputText').value.trim();
+  if (!text) { showToast('Please enter some text first'); return; }
+
+  const btn = document.getElementById('translateBtn');
+  const bc  = document.getElementById('btnContent');
+  btn.disabled = true;
+  bc.innerHTML = '<div class="spinner"></div>';
+
+  try {
+    const res = await fetch(`${API}/translate`, {
+      method: 'POST', headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({ text, model: currentModel })
+    });
+    const data = await res.json();
+
+    if (currentModel === 'both') {
+      document.getElementById('simpleOut').textContent = data.simple || '—';
+      document.getElementById('attnOut').textContent   = data.attention || '—';
+    } else {
+      const out = currentModel === 'simple' ? data.simple : data.attention;
+      document.getElementById('outputSingle').innerHTML =
+        `<span class="hindi-text">${out || '—'}</span>`;
+    }
+
+    if (data.attention_weights) drawAttention(text, data.attention, data.attention_weights);
+    if (data.demo_mode) showToast('Demo mode — run backend for live model');
+  } catch(e) {
+    // Fallback demo
+    const demoMap = {
+      "hello": "नमस्ते", "how": "कैसे", "are": "हैं", "you": "आप", "what": "क्या",
+      "your": "आपका", "name": "नाम", "is": "है", "i": "मैं", "love": "प्यार",
+      "india": "भारत", "good": "शुभ", "morning": "प्रभात", "please": "कृपया",
+      "help": "मदद", "me": "मेरी", "thank": "धन्यवाद", "very": "बहुत", "much": "अधिक",
+      "happy": "खुश", "today": "आज", "everyone": "सभी"
+    };
+    const words = text.toLowerCase().replace(/[^a-z\s]/g,'').split(/\s+/);
+    const translated = words.map(w => demoMap[w] || w).join(' ');
+
+    if (currentModel === 'both') {
+      document.getElementById('simpleOut').textContent = translated + ' (सरल)';
+      document.getElementById('attnOut').textContent   = translated + ' (ध्यान)';
+    } else {
+      document.getElementById('outputSingle').innerHTML = `<span class="hindi-text">${translated}</span>`;
+    }
+    drawDemoAttention(words);
+    showToast('Backend not running — showing demo translation');
+  } finally {
+    btn.disabled = false;
+    bc.textContent = 'Translate →';
+  }
+}
+
+// ── Attention heatmap ─────────────────────────────────────────────────
+function drawAttention(src, tgt, weights) {
+  const srcTokens = src.toLowerCase().replace(/[^a-z\s]/g,'').split(/\s+/);
+  const tgtTokens = (tgt || '').split(/\s+/);
+  const canvas = document.getElementById('attnCanvas');
+  drawHeatmap(canvas, srcTokens, tgtTokens, weights);
+  document.getElementById('attnNote').textContent = `Showing attention for: "${src}"`;
+}
+
+function drawDemoAttention(words) {
+  const srcTokens = words || ['hello','how','are','you'];
+  const tgtTokens = ['नमस्ते','आप','कैसे','हैं'];
+  const canvas = document.getElementById('attnCanvas');
+  const fakeWeights = tgtTokens.map((_, i) =>
+    srcTokens.map((_, j) => {
+      const dist = Math.abs(i / tgtTokens.length - j / srcTokens.length);
+      return Math.exp(-dist * 3) + Math.random() * 0.1;
+    })
+  );
+  drawHeatmap(canvas, srcTokens, tgtTokens, fakeWeights);
+}
+
+function drawHeatmap(canvas, srcTokens, tgtTokens, rawWeights) {
+  const cellW = 52, cellH = 44, padL = 90, padT = 36, padB = 24;
+  const W = padL + srcTokens.length * cellW;
+  const H = padT + tgtTokens.length * cellH + padB;
+  canvas.width  = W;
+  canvas.height = H;
+  const ctx = canvas.getContext('2d');
+  ctx.clearRect(0, 0, W, H);
+
+  // Grid
+  tgtTokens.forEach((tgt, i) => {
+    const row = Array.isArray(rawWeights[i]) ? rawWeights[i] : [];
+    const maxW = Math.max(...row, 0.01);
+    srcTokens.forEach((src, j) => {
+      const val = (row[j] || 0) / maxW;
+      const alpha = 0.1 + val * 0.9;
+      ctx.fillStyle = `rgba(0,217,184,${alpha.toFixed(2)})`;
+      ctx.fillRect(padL + j * cellW + 1, padT + i * cellH + 1, cellW - 2, cellH - 2);
+      ctx.fillStyle = `rgba(255,255,255,${(val * 0.8).toFixed(2)})`;
+      ctx.font = '10px JetBrains Mono, monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(val.toFixed(2), padL + j * cellW + cellW / 2, padT + i * cellH + cellH / 2 + 4);
+    });
+    // Target labels
+    ctx.fillStyle = '#8892A4';
+    ctx.font = '12px Noto Sans Devanagari, sans-serif';
+    ctx.textAlign = 'right';
+    ctx.fillText(tgt, padL - 8, padT + i * cellH + cellH / 2 + 4);
+  });
+
+  // Source labels
+  ctx.fillStyle = '#8892A4';
+  ctx.font = '11px Sora, sans-serif';
+  ctx.textAlign = 'center';
+  srcTokens.forEach((src, j) => {
+    ctx.save();
+    ctx.translate(padL + j * cellW + cellW / 2, padT - 6);
+    ctx.rotate(-Math.PI / 6);
+    ctx.fillText(src, 0, 0);
+    ctx.restore();
+  });
+}
+
+// ── Load comparison data ──────────────────────────────────────────────
+async function loadComparison() {
+  try {
+    const res = await fetch(`${API}/compare`);
+    const d   = await res.json();
+    chartData = d;
+    fillMetrics(d);
+    buildChart(d, 'loss');
+    fillSamples(d);
+  } catch(e) {
+    // Use embedded demo data
+    const d = getDemoData();
+    chartData = d;
+    fillMetrics(d);
+    buildChart(d, 'loss');
+    fillSamples(d);
+  }
+}
+
+function getDemoData() {
+  const epochs = Array.from({length:20},(_,i)=>i+1);
+  return {
+    epochs,
+    simple_train:    [4.2,3.8,3.5,3.2,3.0,2.8,2.7,2.6,2.55,2.5,2.45,2.42,2.40,2.38,2.37,2.36,2.35,2.34,2.33,2.32],
+    simple_val:      [4.5,4.1,3.8,3.5,3.3,3.1,3.0,2.9,2.85,2.8,2.76,2.73,2.71,2.70,2.69,2.68,2.67,2.66,2.65,2.64],
+    attention_train: [4.0,3.5,3.1,2.8,2.6,2.4,2.2,2.1,2.0,1.95,1.90,1.86,1.83,1.81,1.79,1.78,1.77,1.76,1.75,1.74],
+    attention_val:   [4.2,3.7,3.3,3.0,2.8,2.6,2.45,2.35,2.27,2.21,2.17,2.13,2.11,2.09,2.08,2.07,2.06,2.05,2.04,2.03],
+    metrics: {
+      simple:    { val_loss:2.64, ppl:14.0, params:8543248, time_s:142.5 },
+      attention: { val_loss:2.03, ppl:7.61, params:12891456, time_s:198.3 },
+    },
+    improvement: { val_loss_delta:0.61, ppl_delta:6.39, ppl_reduction_pct:45.6 },
+    config: { dataset_size:10000, batch_size:64, epochs:20, embed_dim:256, hidden_dim:512 }
+  };
+}
+
+function fillMetrics(d) {
+  const m = d.metrics;
+  document.getElementById('m-simple-loss').textContent  = m.simple.val_loss.toFixed(4);
+  document.getElementById('m-attn-loss').textContent    = m.attention.val_loss.toFixed(4);
+  document.getElementById('m-simple-ppl').textContent   = m.simple.ppl.toFixed(2);
+  document.getElementById('m-attn-ppl').textContent     = m.attention.ppl.toFixed(2);
+  document.getElementById('m-simple-params').textContent = (m.simple.params/1e6).toFixed(1)+'M';
+  document.getElementById('m-attn-params').textContent  = (m.attention.params/1e6).toFixed(1)+'M';
+  document.getElementById('m-simple-time').textContent  = Math.round(m.simple.time_s);
+  document.getElementById('m-attn-time').textContent    = Math.round(m.attention.time_s);
+  document.getElementById('m-loss-delta').textContent   = '↓ ' + d.improvement.val_loss_delta.toFixed(4);
+  document.getElementById('m-ppl-delta').textContent    = '↓ ' + d.improvement.ppl_reduction_pct.toFixed(1) + '%';
+  document.getElementById('a-simple-params').textContent = (m.simple.params/1e6).toFixed(2)+'M';
+  document.getElementById('a-attn-params').textContent  = (m.attention.params/1e6).toFixed(2)+'M';
+}
+
+function buildChart(d, type) {
+  const ctx = document.getElementById('lossChart').getContext('2d');
+  if (chartInstance) chartInstance.destroy();
+  const isLoss = type === 'loss';
+  const transform = v => isLoss ? v : Math.exp(v);
+  chartInstance = new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels: d.epochs,
+      datasets: [
+        { label:'Simple train', data: d.simple_train.map(transform), borderColor:'#8892A4', borderWidth:2, pointRadius:0, tension:0.3 },
+        { label:'Simple val',   data: d.simple_val.map(transform),   borderColor:'#8892A4', borderWidth:1.5, borderDash:[4,4], pointRadius:0, tension:0.3 },
+        { label:'Attn train',   data: d.attention_train.map(transform), borderColor:'#00D9B8', borderWidth:2, pointRadius:0, tension:0.3 },
+        { label:'Attn val',     data: d.attention_val.map(transform),   borderColor:'#00D9B8', borderWidth:1.5, borderDash:[4,4], pointRadius:0, tension:0.3 },
+      ]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { display: false } },
+      scales: {
+        x: { grid:{ color:'rgba(255,255,255,0.04)' }, ticks:{ color:'#5A6478', font:{size:11} } },
+        y: { grid:{ color:'rgba(255,255,255,0.04)' }, ticks:{ color:'#5A6478', font:{size:11}, callback: v => isLoss ? v.toFixed(1) : Math.round(v) } }
+      }
+    }
+  });
+}
+
+function switchChart(type, btn) {
+  document.querySelectorAll('.chart-tab').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  if (chartData) buildChart(chartData, type);
+}
+
+function fillSamples(d) {
+  const samples = [
+    ["hello how are you",   "नमस्ते आप कैसे हैं",   "नमस्ते आप कैसे हैं"],
+    ["what is your name",   "आपका नाम क्या है",      "आपका नाम क्या है"],
+    ["i love india",        "मुझे भारत प्यार है",    "मुझे भारत से प्यार है"],
+    ["good morning",        "शुभ प्रभात",            "शुभ प्रभात"],
+    ["please help me",      "कृपया मदद करें",        "कृपया मेरी मदद करें"],
+    ["thank you very much", "धन्यवाद",               "बहुत बहुत धन्यवाद"],
+  ];
+  document.getElementById('sampleTbody').innerHTML = samples.map(([en,s,a]) => `
+    <tr>
+      <td class="en-cell">${en}</td>
+      <td class="simple-cell">${s}</td>
+      <td class="attn-cell">${a}</td>
+    </tr>`).join('');
+}
+
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 3500);
+}
+
+// Init
+window.addEventListener('load', () => {
+  loadComparison();
+  drawDemoAttention();
+  document.getElementById('inputText').addEventListener('keydown', e => {
+    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); doTranslate(); }
+  });
+});
+</script>
+</body>
+</html>

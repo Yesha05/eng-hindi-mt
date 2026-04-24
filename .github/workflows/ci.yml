@@ -1,0 +1,15 @@
+name: MT System CI
+on:
+  push:
+    branches: [main]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v4
+        with:
+          python-version: '3.10'
+      - run: pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - run: pip install flask flask-cors numpy pandas
+      - run: python -c "import sys; sys.path.insert(0,'notebooks'); from translation_models import Vocabulary; v=Vocabulary(); v.build(['hello world']); print('OK')"
